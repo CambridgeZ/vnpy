@@ -130,9 +130,16 @@ struct BookSnapshot {
     bool operator==(const BookSnapshot &) const = default;
 };
 
+struct MatchingEngineConfig {
+    // Capacity hints reduce hash-table rehashing; they do not limit order counts.
+    std::size_t expected_active_orders{};
+    std::size_t expected_session_orders{};
+};
+
 class MatchingEngine {
   public:
     MatchingEngine() = default;
+    explicit MatchingEngine(MatchingEngineConfig config);
 
     [[nodiscard]] EventBuffer submit(const NewOrder &request);
     void submit(const NewOrder &request, EventBuffer &events);

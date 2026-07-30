@@ -18,6 +18,15 @@ void set_error(std::string *error, std::string message) {
 
 } // namespace
 
+MatchingEngine::MatchingEngine(MatchingEngineConfig config) {
+    if (config.expected_active_orders > 0) {
+        active_orders_.reserve(config.expected_active_orders);
+    }
+    if (config.expected_session_orders > 0) {
+        seen_order_ids_.reserve(config.expected_session_orders);
+    }
+}
+
 EventBuffer MatchingEngine::submit(const NewOrder &request) {
     EventBuffer events;
     events.reserve(8);

@@ -69,6 +69,17 @@ seen_order_ids:
 
 `std::map`和`std::list`会产生节点分配，适合清晰的面试 Demo，但不是最低延迟实现。为拒绝终态订单ID复用，`seen_order_ids`在生命周期内只增不减，这也是长时间运行时需要用会话化ID或持久化去重机制解决的Demo取舍。生产版本还可以讨论预分配对象池、intrusive list、稠密价格数组、缓存局部性和按品种分片。
 
+如果调用方能够估算容量，可以在构造时为两个订单ID索引提供预留提示：
+
+```cpp
+vnpy::matching::MatchingEngine engine({
+    .expected_active_orders = 100'000,
+    .expected_session_orders = 1'000'000,
+});
+```
+
+前者表示预计同时活动的订单数，后者表示一次引擎生命周期内预计接受的订单总数。它们只用于减少哈希表扩容，不限制实际订单数量，也不改变撮合语义。估值过大会增加哈希桶占用，因此应基于真实负载配置。
+
 ## 构建和运行
 
 在本目录执行：
@@ -166,7 +177,7 @@ cmake --build build-release
 ./build-release/matching_engine_bench --operations 1000000 --seed 42
 ```
 
-混合负载为55%非交叉限价挂单、35%撤单、10%市价单。基准复用事件缓冲区，单次延迟只包围 `submit/cancel` 调用；吞吐量则包含随机负载生成、候选订单维护以及逐操作计时。因此二者口径不同，需要分别解释。
+混合负载为55%非交叉限价挂单、35%撤单、10%市价单。基准会按这个特定负载估算并输出两个容量提示；构造时的哈希表预留和10,000笔预热订单都在计时区间之外，因此结果不包含启动时间和额外哈希桶的内存成本。基准复用事件缓冲区，单次延迟只包围 `submit/cancel` 调用；吞吐量则包含随机负载生成、候选订单维护以及逐操作计时。因此二者口径不同，需要分别解释。
 
 程序会分别报告限价挂单、撤单和市价单的延迟分布，并输出整体吞吐量：
 
@@ -176,6 +187,8 @@ limit_latency_p50/p99/p999_ns
 cancel_latency_p50/p99/p999_ns
 market_latency_p50/p99/p999_ns
 active_orders_initial/final
+active_order_capacity_hint
+session_order_capacity_hint
 events_generated
 trades_final
 ```

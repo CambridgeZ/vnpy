@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,7 @@ namespace vm = vnpy::matching;
 namespace {
 
 using Clock = std::chrono::steady_clock;
+constexpr std::size_t initial_order_count = 10'000;
 
 struct Options {
     std::size_t operations{200'000};
@@ -41,6 +43,9 @@ Options parse_options(int argc, char **argv) {
     }
     if (options.operations == 0) {
         throw std::runtime_error("operations must be greater than zero");
+    }
+    if (options.operations > std::numeric_limits<std::size_t>::max() - initial_order_count) {
+        throw std::runtime_error("operations is too large");
     }
     return options;
 }
@@ -70,7 +75,15 @@ void print_distribution(std::string_view name, std::vector<std::uint64_t> &laten
 int main(int argc, char **argv) {
     try {
         const Options options = parse_options(argc, argv);
-        vm::MatchingEngine engine;
+        // These hints are sized for this benchmark's current 55/35/10 workload.
+        // They are not hard limits or general production sizing guidance.
+        const std::size_t expected_active_orders = initial_order_count + options.operations / 10;
+        const std::size_t expected_session_orders =
+            initial_order_count + options.operations - options.operations / 3;
+        vm::MatchingEngine engine({
+            .expected_active_orders = expected_active_orders,
+            .expected_session_orders = expected_session_orders,
+        });
         vm::EventBuffer events;
         events.reserve(32);
 
@@ -80,7 +93,7 @@ int main(int argc, char **argv) {
         cancel_candidates.reserve(options.operations + 10'000);
 
         // Warm the allocator and create a realistic multi-level book.
-        for (std::size_t i = 0; i < 10'000; ++i) {
+        for (std::size_t i = 0; i < initial_order_count; ++i) {
             const vm::Side side = (i & 1U) == 0 ? vm::Side::Buy : vm::Side::Sell;
             const vm::Price price = side == vm::Side::Buy
                                         ? 9'900 - static_cast<vm::Price>(i % 100)
@@ -168,6 +181,8 @@ int main(int argc, char **argv) {
                   << "operations=" << options.operations << '\n'
                   << "seed=" << options.seed << '\n'
                   << "workload=55%_resting_limit,35%_cancel,10%_market\n"
+                  << "active_order_capacity_hint=" << expected_active_orders << '\n'
+                  << "session_order_capacity_hint=" << expected_session_orders << '\n'
                   << std::fixed << std::setprecision(0)
                   << "throughput_ops_per_second=" << throughput << '\n'
                   << "events_generated=" << events_generated << '\n'

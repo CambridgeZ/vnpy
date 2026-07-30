@@ -402,6 +402,31 @@ void snapshot_depth_and_clear_work() {
     require_valid(engine);
 }
 
+void capacity_hints_do_not_limit_or_change_matching_behavior() {
+    vm::MatchingEngine baseline;
+    vm::MatchingEngine reserved({
+        .expected_active_orders = 1,
+        .expected_session_orders = 1,
+    });
+
+    const std::vector<vm::NewOrder> commands{
+        {1, vm::Side::Sell, vm::OrderType::Limit, 100, 2},
+        {2, vm::Side::Sell, vm::OrderType::Limit, 101, 3},
+        {3, vm::Side::Buy, vm::OrderType::Limit, 101, 4},
+        {4, vm::Side::Buy, vm::OrderType::Market, 0, 2},
+    };
+
+    for (const vm::NewOrder &command : commands) {
+        REQUIRE(baseline.submit(command) == reserved.submit(command));
+    }
+    REQUIRE(baseline.cancel(3) == reserved.cancel(3));
+    REQUIRE(baseline.snapshot() == reserved.snapshot());
+    REQUIRE(baseline.last_event_sequence() == reserved.last_event_sequence());
+    REQUIRE(baseline.last_trade_id() == reserved.last_trade_id());
+    require_valid(baseline);
+    require_valid(reserved);
+}
+
 void replay_is_deterministic() {
     const std::vector<vm::NewOrder> commands{
         {1, vm::Side::Sell, vm::OrderType::Limit, 100, 2},
@@ -494,6 +519,8 @@ int main() {
          market_event_order_is_accepted_trades_canceled},
         {"caller-owned event buffer is reused safely", caller_owned_event_buffer_is_reused_safely},
         {"snapshot depth and clear work", snapshot_depth_and_clear_work},
+        {"capacity hints do not limit or change matching behavior",
+         capacity_hints_do_not_limit_or_change_matching_behavior},
         {"replay is deterministic", replay_is_deterministic},
         {"symmetric sell aggression", symmetric_sell_aggression},
         {"randomized operations preserve invariants", randomized_operations_preserve_invariants},
